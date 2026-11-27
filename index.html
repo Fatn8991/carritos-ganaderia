@@ -1,0 +1,341 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Carritos Ganader&#237;a &#8596; Turmero</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-muted: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #06b6d4;
+      --primary-dark: #0891b2;
+      --warn: #f59e0b;
+      --ok: #10b981;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 14px; max-width: 480px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    header h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.3px; }
+    header p { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 5px; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+    .card.stale { background: var(--card-muted); opacity: 0.85; }
+    .route-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .route-title { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .badge { font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
+    .badge-direct { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-stop { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-none { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+
+    .main-stat { font-size: 1.35rem; font-weight: 800; margin: 6px 0 4px; line-height: 1.2; }
+    .sub-stat { font-size: 0.92rem; color: var(--primary); font-weight: 600; margin-bottom: 12px; }
+    .sub-stat.warn { color: var(--warn); }
+    .sub-stat.muted { color: var(--muted); font-weight: 400; }
+
+    .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .chip-btn {
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .chip-btn:active { transform: scale(0.97); }
+    .chip-btn.confirmed { border-color: var(--ok); color: #34d399; background: rgba(16, 185, 129, 0.12); }
+
+    .btn-report {
+      width: 100%; padding: 13px; border: none; border-radius: 12px; font-size: 0.95rem; font-weight: 700;
+      background: var(--primary); color: #042f2e; cursor: pointer; transition: 0.15s;
+    }
+    .btn-report:active { transform: scale(0.98); background: var(--primary-dark); }
+    .btn-report:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+
+    .selector-box { display: none; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 12px; border: 1px solid var(--border); }
+    .selector-box.open { display: block; }
+    .selector-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; text-align: center; }
+    .selector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .opt-btn {
+      padding: 11px 8px; border-radius: 10px; border: 1px solid var(--border); font-size: 0.82rem; font-weight: 700;
+      cursor: pointer; text-align: center; color: var(--text); background: var(--card);
+    }
+    .opt-btn.direct { border-color: rgba(16, 185, 129, 0.5); }
+    .opt-btn.stop { border-color: rgba(245, 158, 11, 0.5); }
+    .opt-btn small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .cancel-link { display: block; text-align: center; font-size: 0.75rem; color: var(--muted); margin-top: 8px; cursor: pointer; text-decoration: underline; }
+
+    footer { text-align: center; font-size: 0.74rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>&#128652; Ruta Ganader&#237;a &#8596; Turmero</h1>
+    <p><span class="status-dot"></span>Reporte comunitario en tiempo real</p>
+  </header>
+
+  <!-- TARJETA 1: TURMERO -> GANADER&#205;A -->
+  <section class="card" id="card-subiendo">
+    <div class="route-header">
+      <div class="route-title">&#11014;&#65039; Turmero &#10140; Ganader&#237;a</div>
+      <span class="badge badge-none" id="badge-subiendo">Cargando...</span>
+    </div>
+    <div class="main-stat" id="main-subiendo">Consultando reportes...</div>
+    <div class="sub-stat muted" id="sub-subiendo">Espera un segundo</div>
+
+    <div class="meta-row" id="meta-subiendo" style="display:none;">
+      <button class="chip-btn" id="confirm-subiendo" onclick="confirmar('subiendo')">&#128077; Confirmar (<span id="count-subiendo">1</span>)</button>
+      <button class="chip-btn" id="detour-subiendo" onclick="marcarDesvio('subiendo')">&#8618;&#65039; Entra a Guzm&#225;n/Marcelota</button>
+    </div>
+
+    <button class="btn-report" id="btn-subiendo" onclick="toggleSelector('subiendo')">
+      Avisar salida desde Turmero
+    </button>
+
+    <div class="selector-box" id="sel-subiendo">
+      <div class="selector-label">&#191;C&#243;mo viene este carrito?</div>
+      <div class="selector-grid">
+        <button class="opt-btn direct" onclick="enviarReporte('subiendo', false)">
+          &#9889; Directo
+          <small>~16 min a Ganader&#237;a</small>
+        </button>
+        <button class="opt-btn stop" onclick="enviarReporte('subiendo', true)">
+          &#8618;&#65039; Con parada
+          <small>Guzm&#225;n / Marcelota (~24m)</small>
+        </button>
+      </div>
+      <span class="cancel-link" onclick="toggleSelector('subiendo')">Cancelar</span>
+    </div>
+  </section>
+
+  <!-- TARJETA 2: GANADER&#205;A -> TURMERO -->
+  <section class="card" id="card-bajando">
+    <div class="route-header">
+      <div class="route-title">&#11015;&#65039; Ganader&#237;a &#10140; Turmero</div>
+      <span class="badge badge-none" id="badge-bajando">Cargando...</span>
+    </div>
+    <div class="main-stat" id="main-bajando">Consultando reportes...</div>
+    <div class="sub-stat muted" id="sub-bajando">Espera un segundo</div>
+
+    <div class="meta-row" id="meta-bajando" style="display:none;">
+      <button class="chip-btn" id="confirm-bajando" onclick="confirmar('bajando')">&#128077; Confirmar (<span id="count-bajando">1</span>)</button>
+      <button class="chip-btn" id="detour-bajando" onclick="marcarDesvio('bajando')">&#8618;&#65039; Entra a Guzm&#225;n/Marcelota</button>
+    </div>
+
+    <button class="btn-report" id="btn-bajando" onclick="toggleSelector('bajando')">
+      Avisar salida desde Ganader&#237;a
+    </button>
+
+    <div class="selector-box" id="sel-bajando">
+      <div class="selector-label">&#191;C&#243;mo baja este carrito?</div>
+      <div class="selector-grid">
+        <button class="opt-btn direct" onclick="enviarReporte('bajando', false)">
+          &#9889; Directo
+          <small>~16 min a Turmero</small>
+        </button>
+        <button class="opt-btn stop" onclick="enviarReporte('bajando', true)">
+          &#8618;&#65039; Con parada
+          <small>Guzm&#225;n / Marcelota (~24m)</small>
+        </button>
+      </div>
+      <span class="cancel-link" onclick="toggleSelector('bajando')">Cancelar</span>
+    </div>
+  </section>
+
+  <footer>
+    Tiempos aproximados seg&#250;n tr&#225;fico y paradas.<br>
+    Guarda esta p&#225;gina en tu pantalla de inicio para acceso r&#225;pido.
+  </footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDkDePdQxErBZhZZr9JPt6-m4_3Sxy-DKw",
+      authDomain: "carritos-ganaderia.firebaseapp.com",
+      databaseURL: "https://carritos-ganaderia-default-rtdb.firebaseio.com",
+      projectId: "carritos-ganaderia",
+      storageBucket: "carritos-ganaderia.firebasestorage.app",
+      messagingSenderId: "619865104066",
+      appId: "1:619865104066:web:a791fbccc27e6a13d5655b"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const MINUTOS_DIRECTO = 16;
+    const MINUTOS_PARADA = 24;
+    const COOLDOWN_MINUTOS = 4;
+
+    let deviceId = localStorage.getItem("cg_device_id");
+    if (!deviceId) {
+      deviceId = "dev_" + Math.random().toString(36).substring(2, 11);
+      localStorage.setItem("cg_device_id", deviceId);
+    }
+
+    let estadoRutas = { subiendo: null, bajando: null };
+
+    function formatearHora(timestamp) {
+      const d = new Date(timestamp);
+      return d.toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit", hour12: true });
+    }
+
+    function toggleSelector(ruta) {
+      const box = document.getElementById("sel-" + ruta);
+      box.classList.toggle("open");
+    }
+
+    function enviarReporte(ruta, conParada) {
+      const ahora = Date.now();
+      const actual = estadoRutas[ruta];
+
+      if (actual && (ahora - actual.timestamp) < COOLDOWN_MINUTOS * 60000) {
+        alert("Ya hay un reporte reciente de hace menos de " + COOLDOWN_MINUTOS + " minutos. Puedes confirmarlo.");
+        document.getElementById("sel-" + ruta).classList.remove("open");
+        return;
+      }
+
+      const reporteId = "rep_" + ahora;
+      const nuevoReporte = {
+        id: reporteId,
+        timestamp: ahora,
+        conParada: conParada,
+        confirmaciones: 1,
+        votantes: { [deviceId]: true }
+      };
+
+      db.ref("rutas/" + ruta).set(nuevoReporte);
+      document.getElementById("sel-" + ruta).classList.remove("open");
+    }
+
+    function confirmar(ruta) {
+      const actual = estadoRutas[ruta];
+      if (!actual) return;
+      if (actual.votantes && actual.votantes[deviceId]) return;
+
+      const ref = db.ref("rutas/" + ruta);
+      ref.child("confirmaciones").set((actual.confirmaciones || 1) + 1);
+      ref.child("votantes/" + deviceId).set(true);
+    }
+
+    function marcarDesvio(ruta) {
+      const actual = estadoRutas[ruta];
+      if (!actual || actual.conParada) return;
+      db.ref("rutas/" + ruta + "/conParada").set(true);
+    }
+
+    function actualizarVista(ruta) {
+      const data = estadoRutas[ruta];
+      const card = document.getElementById("card-" + ruta);
+      const badge = document.getElementById("badge-" + ruta);
+      const main = document.getElementById("main-" + ruta);
+      const sub = document.getElementById("sub-" + ruta);
+      const meta = document.getElementById("meta-" + ruta);
+      const btn = document.getElementById("btn-" + ruta);
+      const confirmBtn = document.getElementById("confirm-" + ruta);
+      const countSpan = document.getElementById("count-" + ruta);
+      const detourBtn = document.getElementById("detour-" + ruta);
+
+      const origen = ruta === "subiendo" ? "Turmero" : "Ganader\u00eda";
+      const destino = ruta === "subiendo" ? "Ganader\u00eda" : "Turmero";
+
+      if (!data || !data.timestamp) {
+        card.classList.add("stale");
+        badge.className = "badge badge-none";
+        badge.textContent = "Sin datos";
+        main.textContent = "Sin reportes recientes";
+        sub.className = "sub-stat muted";
+        sub.textContent = "S\u00e9 el primero en avisar cuando salga uno";
+        meta.style.display = "none";
+        btn.disabled = false;
+        btn.textContent = "Avisar salida desde " + origen;
+        return;
+      }
+
+      const ahora = Date.now();
+      const transcurridoMin = Math.floor((ahora - data.timestamp) / 60000);
+      const duracionEstimada = data.conParada ? MINUTOS_PARADA : MINUTOS_DIRECTO;
+      const llegadaTs = data.timestamp + (duracionEstimada * 60000);
+      const faltanMin = Math.ceil((llegadaTs - ahora) / 60000);
+
+      if (transcurridoMin > 60) {
+        card.classList.add("stale");
+        badge.className = "badge badge-none";
+        badge.textContent = "Hace +1 hora";
+        main.textContent = "\u00daltimo sali\u00f3 a las " + formatearHora(data.timestamp);
+        sub.className = "sub-stat muted";
+        sub.textContent = "Sin reportes nuevos en la \u00faltima hora";
+        meta.style.display = "none";
+        btn.disabled = false;
+        btn.textContent = "Avisar salida desde " + origen;
+        return;
+      }
+
+      card.classList.remove("stale");
+      meta.style.display = "flex";
+
+      if (data.conParada) {
+        badge.className = "badge badge-stop";
+        badge.innerHTML = "&#8618;&#65039; Guzm\u00e1n / Marcelota";
+        detourBtn.style.display = "none";
+      } else {
+        badge.className = "badge badge-direct";
+        badge.innerHTML = "&#9889; Directo";
+        detourBtn.style.display = "inline-flex";
+      }
+
+      main.textContent = transcurridoMin === 0
+        ? "Sali\u00f3 de " + origen + " ahorita (" + formatearHora(data.timestamp) + ")"
+        : "Sali\u00f3 hace " + transcurridoMin + " min (" + formatearHora(data.timestamp) + ")";
+
+      if (faltanMin > 1) {
+        sub.className = data.conParada ? "sub-stat warn" : "sub-stat";
+        sub.textContent = "Llegando a " + destino + " aprox. a las " + formatearHora(llegadaTs) + " (en " + faltanMin + " min)";
+      } else if (faltanMin >= -4) {
+        sub.className = "sub-stat";
+        sub.textContent = "Llegando a " + destino + " en este momento";
+      } else {
+        sub.className = "sub-stat muted";
+        sub.textContent = "Ya deber\u00eda haber llegado a " + destino + " (hace " + Math.abs(faltanMin) + " min)";
+      }
+
+      countSpan.textContent = data.confirmaciones || 1;
+      if (data.votantes && data.votantes[deviceId]) {
+        confirmBtn.classList.add("confirmed");
+        confirmBtn.innerHTML = "&#10003; Confirmado (" + (data.confirmaciones || 1) + ")";
+      } else {
+        confirmBtn.classList.remove("confirmed");
+        confirmBtn.innerHTML = "&#128077; Confirmar (" + (data.confirmaciones || 1) + ")";
+      }
+
+      if (transcurridoMin < COOLDOWN_MINUTOS) {
+        btn.disabled = true;
+        btn.textContent = "Reporte activo (espera " + (COOLDOWN_MINUTOS - transcurridoMin) + " min)";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Avisar nueva salida desde " + origen;
+      }
+    }
+
+    db.ref("rutas/subiendo").on("value", (snap) => {
+      estadoRutas.subiendo = snap.val();
+      actualizarVista("subiendo");
+    });
+
+    db.ref("rutas/bajando").on("value", (snap) => {
+      estadoRutas.bajando = snap.val();
+      actualizarVista("bajando");
+    });
+
+    setInterval(() => {
+      actualizarVista("subiendo");
+      actualizarVista("bajando");
+    }, 15000);
+  </script>
+</body>
+</html>
