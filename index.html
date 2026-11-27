@@ -148,4 +148,187 @@
       projectId: "carritos-ganaderia",
       storageBucket: "carritos-ganaderia.firebasestorage.app",
       messagingSenderId: "619865104066",
-      appId:
+      appId: "1:619865104066:web:a791fbccc27e6a13d5655b"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const MINUTOS_DIRECTO = 16;
+    const MINUTOS_PARADA = 24;
+    const COOLDOWN_MINUTOS = 4;
+
+    let deviceId = localStorage.getItem("cg_device_id");
+    if (!deviceId) {
+      deviceId = "dev_" + Math.random().toString(36).substring(2, 11);
+      localStorage.setItem("cg_device_id", deviceId);
+    }
+
+    let estadoRutas = { subiendo: null, bajando: null };
+
+    function formatearHora(timestamp) {
+      const d = new Date(timestamp);
+      return d.toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit", hour12: true });
+    }
+
+    function toggleSelector(ruta) {
+      const box = document.getElementById("sel-" + ruta);
+      if (box) box.classList.toggle("open");
+    }
+
+    function enviarReporte(ruta, conParada) {
+      const esBajando = ruta === "bajando";
+      const forzarDirecto = esBajando ? false : Boolean(conParada);
+      const ahora = Date.now();
+      const actual = estadoRutas[ruta];
+
+      if (actual && (ahora - actual.timestamp) < COOLDOWN_MINUTOS * 60000) {
+        alert("Ya hay un reporte reciente de hace menos de " + COOLDOWN_MINUTOS + " minutos. Puedes confirmarlo.");
+        const selBox = document.getElementById("sel-" + ruta);
+        if (selBox) selBox.classList.remove("open");
+        return;
+      }
+
+      const reporteId = "rep_" + ahora;
+      const nuevoReporte = {
+        id: reporteId,
+        timestamp: ahora,
+        conParada: forzarDirecto,
+        confirmaciones: 1,
+        votantes: { [deviceId]: true }
+      };
+
+      db.ref("rutas/" + ruta).set(nuevoReporte);
+      const selBox = document.getElementById("sel-" + ruta);
+      if (selBox) selBox.classList.remove("open");
+    }
+
+    function confirmar(ruta) {
+      const actual = estadoRutas[ruta];
+      if (!actual) return;
+      if (actual.votantes && actual.votantes[deviceId]) return;
+
+      const ref = db.ref("rutas/" + ruta);
+      ref.child("confirmaciones").set((actual.confirmaciones || 1) + 1);
+      ref.child("votantes/" + deviceId).set(true);
+    }
+
+    function marcarDesvio(ruta) {
+      if (ruta === "bajando") return;
+      const actual = estadoRutas[ruta];
+      if (!actual || actual.conParada) return;
+      db.ref("rutas/" + ruta + "/conParada").set(true);
+    }
+
+    function actualizarVista(ruta) {
+      const data = estadoRutas[ruta];
+      const card = document.getElementById("card-" + ruta);
+      const badge = document.getElementById("badge-" + ruta);
+      const main = document.getElementById("main-" + ruta);
+      const sub = document.getElementById("sub-" + ruta);
+      const meta = document.getElementById("meta-" + ruta);
+      const btn = document.getElementById("btn-" + ruta);
+      const confirmBtn = document.getElementById("confirm-" + ruta);
+      const countSpan = document.getElementById("count-" + ruta);
+      const detourBtn = document.getElementById("detour-" + ruta);
+
+      const origen = ruta === "subiendo" ? "Turmero" : "Ganader\u00eda";
+      const destino = ruta === "subiendo" ? "Ganader\u00eda" : "Turmero";
+      const esBajando = ruta === "bajando";
+
+      if (!data || !data.timestamp) {
+        card.classList.add("stale");
+        badge.className = "badge badge-none";
+        badge.textContent = "Sin datos";
+        main.textContent = "Sin reportes recientes";
+        sub.className = "sub-stat muted";
+        sub.textContent = "S\u00e9 el primero en avisar cuando salga uno";
+        meta.style.display = "none";
+        btn.disabled = false;
+        btn.textContent = "Avisar salida desde " + origen;
+        return;
+      }
+
+      const ahora = Date.now();
+      const transcurridoMin = Math.floor((ahora - data.timestamp) / 60000);
+      const usaParada = esBajando ? false : Boolean(data.conParada);
+      const duracionEstimada = usaParada ? MINUTOS_PARADA : MINUTOS_DIRECTO;
+      const llegadaTs = data.timestamp + (duracionEstimada * 60000);
+      const faltanMin = Math.ceil((llegadaTs - ahora) / 60000);
+
+      if (transcurridoMin > 60) {
+        card.classList.add("stale");
+        badge.className = "badge badge-none";
+        badge.textContent = "Hace +1 hora";
+        main.textContent = "\u00daltimo sali\u00f3 a las " + formatearHora(data.timestamp);
+        sub.className = "sub-stat muted";
+        sub.textContent = "Sin reportes nuevos en la \u00faltima hora";
+        meta.style.display = "none";
+        btn.disabled = false;
+        btn.textContent = "Avisar salida desde " + origen;
+        return;
+      }
+
+      card.classList.remove("stale");
+      meta.style.display = "flex";
+
+      if (usaParada) {
+        badge.className = "badge badge-stop";
+        badge.innerHTML = "&#8618;&#65039; Guzm\u00e1n / Marcelota";
+        if (detourBtn) detourBtn.style.display = "none";
+      } else {
+        badge.className = "badge badge-direct";
+        badge.innerHTML = "&#9889; Directo";
+        if (detourBtn) detourBtn.style.display = esBajando ? "none" : "inline-flex";
+      }
+
+      main.textContent = transcurridoMin === 0
+        ? "Sali\u00f3 de " + origen + " ahorita (" + formatearHora(data.timestamp) + ")"
+        : "Sali\u00f3 hace " + transcurridoMin + " min (" + formatearHora(data.timestamp) + ")";
+
+      if (faltanMin > 1) {
+        sub.className = usaParada ? "sub-stat warn" : "sub-stat";
+        sub.textContent = "Llegando a " + destino + " aprox. a las " + formatearHora(llegadaTs) + " (en " + faltanMin + " min)";
+      } else if (faltanMin >= -4) {
+        sub.className = "sub-stat";
+        sub.textContent = "Llegando a " + destino + " en este momento";
+      } else {
+        sub.className = "sub-stat muted";
+        sub.textContent = "Ya deber\u00eda haber llegado a " + destino + " (hace " + Math.abs(faltanMin) + " min)";
+      }
+
+      countSpan.textContent = data.confirmaciones || 1;
+      if (data.votantes && data.votantes[deviceId]) {
+        confirmBtn.classList.add("confirmed");
+        confirmBtn.innerHTML = "&#10003; Confirmado (" + (data.confirmaciones || 1) + ")";
+      } else {
+        confirmBtn.classList.remove("confirmed");
+        confirmBtn.innerHTML = "&#128077; Confirmar (" + (data.confirmaciones || 1) + ")";
+      }
+
+      if (transcurridoMin < COOLDOWN_MINUTOS) {
+        btn.disabled = true;
+        btn.textContent = "Reporte activo (espera " + (COOLDOWN_MINUTOS - transcurridoMin) + " min)";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Avisar nueva salida desde " + origen;
+      }
+    }
+
+    db.ref("rutas/subiendo").on("value", (snap) => {
+      estadoRutas.subiendo = snap.val();
+      actualizarVista("subiendo");
+    });
+
+    db.ref("rutas/bajando").on("value", (snap) => {
+      estadoRutas.bajando = snap.val();
+      actualizarVista("bajando");
+    });
+
+    setInterval(() => {
+      actualizarVista("subiendo");
+      actualizarVista("bajando");
+    }, 15000);
+  </script>
+</body>
+</html>
