@@ -17,6 +17,7 @@
       --primary: #06b6d4;
       --primary-dark: #0891b2;
       --warn: #f59e0b;
+      --danger: #ef4444;
       --ok: #10b981;
       --border: #334155;
     }
@@ -49,6 +50,7 @@
     }
     .chip-btn:active { transform: scale(0.97); }
     .chip-btn.confirmed { border-color: var(--ok); color: #34d399; background: rgba(16, 185, 129, 0.12); }
+    .chip-btn.cancel-report { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; background: rgba(239, 68, 68, 0.12); }
 
     .btn-report {
       width: 100%; padding: 13px; border: none; border-radius: 12px; font-size: 0.95rem; font-weight: 700;
@@ -92,6 +94,7 @@
     <div class="meta-row" id="meta-subiendo" style="display:none;">
       <button class="chip-btn" id="confirm-subiendo" onclick="confirmar('subiendo')">&#128077; Confirmar (<span id="count-subiendo">1</span>)</button>
       <button class="chip-btn" id="detour-subiendo" onclick="marcarDesvio('subiendo')">&#8618;&#65039; Entra a Guzm&#225;n/Marcelota</button>
+      <button class="chip-btn cancel-report" id="undo-subiendo" onclick="anularReporte('subiendo')" style="display:none;">&#10005; Anular</button>
     </div>
 
     <button class="btn-report" id="btn-subiendo" onclick="toggleSelector('subiendo')">
@@ -125,6 +128,7 @@
 
     <div class="meta-row" id="meta-bajando" style="display:none;">
       <button class="chip-btn" id="confirm-bajando" onclick="confirmar('bajando')">&#128077; Confirmar (<span id="count-bajando">1</span>)</button>
+      <button class="chip-btn cancel-report" id="undo-bajando" onclick="anularReporte('bajando')" style="display:none;">&#10005; Anular</button>
     </div>
 
     <button class="btn-report" id="btn-bajando" onclick="enviarReporte('bajando', false)">
@@ -157,6 +161,7 @@
     const MINUTOS_DIRECTO = 16;
     const MINUTOS_PARADA = 24;
     const COOLDOWN_MINUTOS = 4;
+    const ANULAR_MAX_MINUTOS = 2;
 
     let deviceId = localStorage.getItem("cg_device_id");
     if (!deviceId) {
@@ -189,18 +194,53 @@
         return;
       }
 
+      let respaldoAnterior = null;
+      if (actual && actual.timestamp) {
+        respaldoAnterior = {
+          id: actual.id || null,
+          timestamp: actual.timestamp,
+          conParada: Boolean(actual.conParada),
+          confirmaciones: actual.confirmaciones || 1,
+          votantes: actual.votantes || {},
+          creador: actual.creador || null
+        };
+      }
+
       const reporteId = "rep_" + ahora;
       const nuevoReporte = {
         id: reporteId,
         timestamp: ahora,
         conParada: forzarDirecto,
         confirmaciones: 1,
-        votantes: { [deviceId]: true }
+        votantes: { [deviceId]: true },
+        creador: deviceId,
+        anterior: respaldoAnterior
       };
 
       db.ref("rutas/" + ruta).set(nuevoReporte);
       const selBox = document.getElementById("sel-" + ruta);
       if (selBox) selBox.classList.remove("open");
+    }
+
+    function anularReporte(ruta) {
+      const actual = estadoRutas[ruta];
+      if (!actual) return;
+
+      const ahora = Date.now();
+      const esAutor = actual.creador === deviceId;
+      const dentroDeTiempo = (ahora - actual.timestamp) <= ANULAR_MAX_MINUTOS * 60000;
+      const sinConfirmacionesAjenas = (actual.confirmaciones || 1) <= 1;
+
+      if (!esAutor || !dentroDeTiempo || !sinConfirmacionesAjenas) {
+        alert("Este reporte ya no se puede anular.");
+        return;
+      }
+
+      if (actual.anterior && actual.anterior.timestamp) {
+        db.ref("rutas/" + ruta).set(actual.anterior);
+      } else {
+        db.ref("rutas/" + ruta).remove();
+      }
     }
 
     function confirmar(ruta) {
@@ -231,6 +271,7 @@
       const confirmBtn = document.getElementById("confirm-" + ruta);
       const countSpan = document.getElementById("count-" + ruta);
       const detourBtn = document.getElementById("detour-" + ruta);
+      const undoBtn = document.getElementById("undo-" + ruta);
 
       const origen = ruta === "subiendo" ? "Turmero" : "Ganader\u00eda";
       const destino = ruta === "subiendo" ? "Ganader\u00eda" : "Turmero";
@@ -244,6 +285,7 @@
         sub.className = "sub-stat muted";
         sub.textContent = "S\u00e9 el primero en avisar cuando salga uno";
         meta.style.display = "none";
+        if (undoBtn) undoBtn.style.display = "none";
         btn.disabled = false;
         btn.textContent = "Avisar salida desde " + origen;
         return;
@@ -264,6 +306,7 @@
         sub.className = "sub-stat muted";
         sub.textContent = "Sin reportes nuevos en la \u00faltima hora";
         meta.style.display = "none";
+        if (undoBtn) undoBtn.style.display = "none";
         btn.disabled = false;
         btn.textContent = "Avisar salida desde " + origen;
         return;
@@ -304,6 +347,15 @@
       } else {
         confirmBtn.classList.remove("confirmed");
         confirmBtn.innerHTML = "&#128077; Confirmar (" + (data.confirmaciones || 1) + ")";
+      }
+
+      const puedeAnular =
+        data.creador === deviceId &&
+        (ahora - data.timestamp) <= ANULAR_MAX_MINUTOS * 60000 &&
+        (data.confirmaciones || 1) <= 1;
+
+      if (undoBtn) {
+        undoBtn.style.display = puedeAnular ? "inline-flex" : "none";
       }
 
       if (transcurridoMin < COOLDOWN_MINUTOS) {
