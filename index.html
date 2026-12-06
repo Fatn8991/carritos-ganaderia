@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -176,6 +176,31 @@
       return d.toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit", hour12: true });
     }
 
+    function formatearFechaCorta(timestamp) {
+      const d = new Date(timestamp);
+      const ahora = new Date();
+
+      const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+      const inicioReporte = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const diffDias = Math.round((inicioHoy - inicioReporte) / 86400000);
+
+      if (diffDias === 0) return "hoy";
+      if (diffDias === 1) return "ayer";
+
+      const dia = String(d.getDate()).padStart(2, "0");
+      const mes = String(d.getMonth() + 1).padStart(2, "0");
+      return dia + "/" + mes;
+    }
+
+    function formatearFechaYHora(timestamp) {
+      const etiquetaFecha = formatearFechaCorta(timestamp);
+      const hora = formatearHora(timestamp);
+      if (etiquetaFecha === "hoy" || etiquetaFecha === "ayer") {
+        return etiquetaFecha + " a las " + hora;
+      }
+      return "el " + etiquetaFecha + " a las " + hora;
+    }
+
     function toggleSelector(ruta) {
       const box = document.getElementById("sel-" + ruta);
       if (box) box.classList.toggle("open");
@@ -302,7 +327,7 @@
         card.classList.add("stale");
         badge.className = "badge badge-none";
         badge.textContent = "Hace +1 hora";
-        main.textContent = "\u00daltimo sali\u00f3 a las " + formatearHora(data.timestamp);
+        main.textContent = "\u00daltimo sali\u00f3 " + formatearFechaYHora(data.timestamp);
         sub.className = "sub-stat muted";
         sub.textContent = "Sin reportes nuevos en la \u00faltima hora";
         meta.style.display = "none";
@@ -325,9 +350,12 @@
         if (detourBtn) detourBtn.style.display = esBajando ? "none" : "inline-flex";
       }
 
+      const etiquetaFecha = formatearFechaCorta(data.timestamp);
+      const detalleHora = etiquetaFecha + ", " + formatearHora(data.timestamp);
+
       main.textContent = transcurridoMin === 0
-        ? "Sali\u00f3 de " + origen + " ahorita (" + formatearHora(data.timestamp) + ")"
-        : "Sali\u00f3 hace " + transcurridoMin + " min (" + formatearHora(data.timestamp) + ")";
+        ? "Sali\u00f3 de " + origen + " ahorita (" + detalleHora + ")"
+        : "Sali\u00f3 hace " + transcurridoMin + " min (" + detalleHora + ")";
 
       if (faltanMin > 1) {
         sub.className = usaParada ? "sub-stat warn" : "sub-stat";
