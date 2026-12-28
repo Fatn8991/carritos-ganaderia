@@ -342,13 +342,15 @@
       }
       modoActual = nuevoModo;
       localStorage.setItem("cg_modo", modoActual);
-      document.getElementById("mode-usuario").classList.toggle("active", modoActual === "usuario");
-      document.getElementById("mode-operador").classList.toggle("active", modoActual === "operador");
-      document.getElementById("ops-banner").classList.toggle("visible", modoActual === "operador");
+      document.getElementById("mode-usuario")?.classList.toggle("active", modoActual === "usuario");
+      document.getElementById("mode-operador")?.classList.toggle("active", modoActual === "operador");
+      document.getElementById("ops-banner")?.classList.toggle("visible", modoActual === "operador");
     }
 
     function guardarPreferenciaOperador() {
-      sentidoAlerta = document.getElementById("ops-sentido").value;
+      const sel = document.getElementById("ops-sentido");
+      if (!sel) return;
+      sentidoAlerta = sel.value;
       localStorage.setItem("cg_ops_sentido", sentidoAlerta);
     }
 
@@ -379,13 +381,15 @@
         sentido: sentidoAlerta,
         updatedAt: Date.now()
       });
-      document.getElementById("ops-push-btn").textContent = "Push activo";
+      const pushBtn = document.getElementById("ops-push-btn");
+      if (pushBtn) pushBtn.textContent = "Push activo";
     }
 
     function mostrarAlertaOperador(ruta, texto) {
       if (modoActual !== "operador") return;
       if (sentidoAlerta !== "ambos" && sentidoAlerta !== ruta) return;
       const el = document.getElementById("ops-alert");
+      if (!el) return;
       el.textContent = texto;
       el.classList.add("show");
       sonarDobleAlerta();
@@ -409,7 +413,7 @@
       const sceneEl = document.getElementById("stop-scene-" + ruta);
       const btnEl = document.getElementById("wait-btn-" + ruta);
 
-      countEl.textContent = total === 1 ? "1 persona" : total + " personas";
+      if (countEl) countEl.textContent = total === 1 ? "1 persona" : total + " personas";
 
       const maxIconos = 7;
       const visibles = lista.slice(0, maxIconos);
@@ -427,10 +431,12 @@
           html += `<span class="more-pill">+${extra}</span>`;
         }
       }
-      sceneEl.innerHTML = html;
+      if (sceneEl) sceneEl.innerHTML = html;
 
-      btnEl.classList.toggle("active", yoEstoy);
-      btnEl.textContent = yoEstoy ? "Ya sub\u00ed / Salir de la fila" : "Estoy esperando";
+      if (btnEl) {
+        btnEl.classList.toggle("active", yoEstoy);
+        btnEl.textContent = yoEstoy ? "Ya sub\u00ed / Salir de la fila" : "Estoy esperando";
+      }
 
       if (inicializadoParadas[ruta] && total > conteoPrevioParadas[ruta]) {
         const destinoTexto = ruta === "subiendo" ? "subir a Ganader\u00eda" : "bajar a Turmero";
@@ -575,6 +581,8 @@
       const detourBtn = document.getElementById("detour-" + ruta);
       const undoBtn = document.getElementById("undo-" + ruta);
 
+      if (!card || !badge || !main || !sub || !meta || !btn) return;
+
       const origen = ruta === "subiendo" ? "Turmero" : "Ganader\u00eda";
       const destino = ruta === "subiendo" ? "Ganader\u00eda" : "Turmero";
       const esBajando = ruta === "bajando";
@@ -643,19 +651,22 @@
         sub.textContent = "Ya deber\u00eda haber llegado a " + destino + " (hace " + Math.abs(faltanMin) + " min)";
       }
 
-      countSpan.textContent = data.confirmaciones || 1;
-      if (data.votantes && data.votantes[deviceId]) {
-        confirmBtn.classList.add("confirmed");
-        confirmBtn.innerHTML = "&#10003; Confirmado (" + (data.confirmaciones || 1) + ")";
-      } else {
-        confirmBtn.classList.remove("confirmed");
-        confirmBtn.innerHTML = "&#128077; Confirmar (" + (data.confirmaciones || 1) + ")";
+      const totalConf = data.confirmaciones || 1;
+      if (countSpan) countSpan.textContent = totalConf;
+      if (confirmBtn) {
+        if (data.votantes && data.votantes[deviceId]) {
+          confirmBtn.classList.add("confirmed");
+          confirmBtn.innerHTML = "&#10003; Confirmado (" + totalConf + ")";
+        } else {
+          confirmBtn.classList.remove("confirmed");
+          confirmBtn.innerHTML = "&#128077; Confirmar (" + totalConf + ")";
+        }
       }
 
       const puedeAnular =
         data.creador === deviceId &&
         (ahora - data.timestamp) <= ANULAR_MAX_MINUTOS * 60000 &&
-        (data.confirmaciones || 1) <= 1;
+        totalConf <= 1;
       if (undoBtn) undoBtn.style.display = puedeAnular ? "inline-flex" : "none";
 
       if (transcurridoMin < COOLDOWN_MINUTOS) {
@@ -667,11 +678,12 @@
       }
     }
 
-    document.getElementById("ops-sentido").value = sentidoAlerta;
+    const opsSentidoEl = document.getElementById("ops-sentido");
+    if (opsSentidoEl) opsSentidoEl.value = sentidoAlerta;
     if (modoActual === "operador") {
-      document.getElementById("mode-usuario").classList.remove("active");
-      document.getElementById("mode-operador").classList.add("active");
-      document.getElementById("ops-banner").classList.add("visible");
+      document.getElementById("mode-usuario")?.classList.remove("active");
+      document.getElementById("mode-operador")?.classList.add("active");
+      document.getElementById("ops-banner")?.classList.add("visible");
     }
 
     db.ref("rutas/subiendo").on("value", (snap) => {
