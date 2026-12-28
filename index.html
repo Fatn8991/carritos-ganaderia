@@ -40,11 +40,17 @@
 
     .ops-banner {
       display: none; background: rgba(6, 182, 212, 0.12); border: 1px solid rgba(6, 182, 212, 0.4);
-      color: #cffafe; border-radius: 12px; padding: 10px 12px; font-size: 0.8rem; margin-bottom: 14px;
+      color: #cffafe; border-radius: 12px; padding: 12px; font-size: 0.82rem; margin-bottom: 14px;
     }
     .ops-banner.visible { display: block; }
+    .ops-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .ops-select, .ops-push-btn {
+      padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 0.78rem; font-weight: 700;
+    }
+    .ops-push-btn { background: var(--primary); color: #042f2e; border: none; cursor: pointer; }
     .ops-alert {
-      display: none; margin-top: 6px; padding: 7px 10px; border-radius: 8px;
+      display: none; margin-top: 8px; padding: 7px 10px; border-radius: 8px;
       background: rgba(245, 158, 11, 0.2); color: #fde68a; font-weight: 700;
     }
     .ops-alert.show { display: block; }
@@ -82,11 +88,13 @@
       white-space: nowrap; align-self: center; margin-right: 4px;
     }
     .person-icon {
-      width: 24px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(148, 163, 184, 0.18); border: 1px solid rgba(148, 163, 184, 0.35); font-size: 1rem; flex-shrink: 0;
+      width: 26px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(148, 163, 184, 0.18); border: 1px solid rgba(148, 163, 184, 0.35); flex-shrink: 0;
+      color: #e2e8f0;
     }
     .person-icon.me {
-      background: rgba(16, 185, 129, 0.22); border-color: var(--ok); box-shadow: 0 0 0 1px rgba(16,185,129,0.3);
+      background: rgba(16, 185, 129, 0.22); border-color: var(--ok); color: #6ee7b7;
+      box-shadow: 0 0 0 1px rgba(16,185,129,0.3);
     }
     .more-pill {
       font-size: 0.75rem; font-weight: 700; padding: 4px 7px; border-radius: 999px;
@@ -143,7 +151,15 @@
   </div>
 
   <div class="ops-banner" id="ops-banner">
-    Panel operativo activo: aviso sonoro cuando la app está abierta y sube la espera en las paradas.
+    <div>Panel operativo: aviso sonoro en pantalla y registro para Web Push.</div>
+    <div class="ops-controls">
+      <select class="ops-select" id="ops-sentido" onchange="guardarPreferenciaOperador()">
+        <option value="ambos">Alertas: Ambos sentidos</option>
+        <option value="subiendo">Solo subiendo (a Ganadería)</option>
+        <option value="bajando">Solo bajando (a Turmero)</option>
+      </select>
+      <button class="ops-push-btn" id="ops-push-btn" onclick="activarPushOperador()">Activar push</button>
+    </div>
     <div class="ops-alert" id="ops-alert"></div>
   </div>
 
@@ -230,6 +246,7 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 
   <script>
     const firebaseConfig = {
@@ -242,6 +259,8 @@
       appId: "1:619865104066:web:a791fbccc27e6a13d5655b"
     };
 
+    const VAPID_PUBLIC_KEY = ""; // Pega aquí tu clave Web Push de Firebase Cloud Messaging
+
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
@@ -250,7 +269,9 @@
     const COOLDOWN_MINUTOS = 4;
     const ANULAR_MAX_MINUTOS = 2;
     const ESPERA_TTL_MS = 25 * 60000;
-    const PIN_OPERADOR = "1234"; // Cambia este PIN antes de compartir el modo fiscal/conductor
+    const PIN_OPERADOR = "1234"; // Cambia este PIN antes de compartir
+
+    const PERSONA_SVG = `<svg width="16" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6v1H4v-1z"/></svg>`;
 
     let deviceId = localStorage.getItem("cg_device_id");
     if (!deviceId) {
@@ -259,6 +280,7 @@
     }
 
     let modoActual = localStorage.getItem("cg_modo") || "usuario";
+    let sentidoAlerta = localStorage.getItem("cg_ops_sentido") || "ambos";
     let estadoRutas = { subiendo: null, bajando: null };
     let estadoParadas = { subiendo: {}, bajando: {} };
     let conteoPrevioParadas = { subiendo: 0, bajando: 0 };
@@ -279,6 +301,41 @@
       document.getElementById("ops-banner").classList.toggle("visible", modoActual === "operador");
     }
 
+    function guardarPreferenciaOperador() {
+      sentidoAlerta = document.getElementById("ops-sentido").value;
+      localStorage.setItem("cg_ops_sentido", sentidoAlerta);
+    }
+
+    async function activarPushOperador() {
+      if (modoActual !== "operador") return;
+      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+        alert("Este navegador no soporta Web Push.");
+        return;
+      }
+      if (!VAPID_PUBLIC_KEY) {
+        alert("Falta configurar VAPID_PUBLIC_KEY en el código de Firebase Messaging.");
+        return;
+      }
+      const permiso = await Notification.requestPermission();
+      if (permiso !== "granted") {
+        alert("Permiso de notificaciones denegado.");
+        return;
+      }
+      const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
+      const messaging = firebase.messaging();
+      const token = await messaging.getToken({ vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg });
+      if (!token) return;
+
+      const key = btoa(token).replace(/[^a-zA-Z0-9]/g, "").slice(-40);
+      await db.ref("suscriptores/operadores/" + key).set({
+        token,
+        deviceId,
+        sentido: sentidoAlerta,
+        updatedAt: Date.now()
+      });
+      document.getElementById("ops-push-btn").textContent = "Push activo";
+    }
+
     function sonarAvisoOperador() {
       if (modoActual !== "operador") return;
       try {
@@ -296,8 +353,9 @@
       } catch (_) {}
     }
 
-    function mostrarAlertaOperador(texto) {
+    function mostrarAlertaOperador(ruta, texto) {
       if (modoActual !== "operador") return;
+      if (sentidoAlerta !== "ambos" && sentidoAlerta !== ruta) return;
       const el = document.getElementById("ops-alert");
       el.textContent = texto;
       el.classList.add("show");
@@ -334,7 +392,7 @@
       } else {
         visibles.forEach((p) => {
           const claseMe = p.id === deviceId ? " me" : "";
-          html += `<span class="person-icon${claseMe}" title="${p.id === deviceId ? "T\u00fa" : "Vecino"}">&#129485;</span>`;
+          html += `<span class="person-icon${claseMe}" title="${p.id === deviceId ? "T\u00fa" : "Vecino"}">${PERSONA_SVG}</span>`;
         });
         if (extra > 0) {
           html += `<span class="more-pill">+${extra}</span>`;
@@ -347,7 +405,7 @@
 
       if (inicializadoParadas[ruta] && total > conteoPrevioParadas[ruta]) {
         const destinoTexto = ruta === "subiendo" ? "subir a Ganader\u00eda" : "bajar a Turmero";
-        mostrarAlertaOperador(`Nueva espera en ${punto} para ${destinoTexto} (${total} en fila).`);
+        mostrarAlertaOperador(ruta, `Nueva espera en ${punto} para ${destinoTexto} (${total} en fila).`);
       }
       conteoPrevioParadas[ruta] = total;
       inicializadoParadas[ruta] = true;
@@ -433,7 +491,6 @@
       };
 
       db.ref("rutas/" + ruta).set(nuevoReporte);
-      // Al reportar salida de un carro, se limpia la fila de espera de ese origen
       db.ref("paradas/" + ruta).remove();
 
       const selBox = document.getElementById("sel-" + ruta);
@@ -581,7 +638,7 @@
       }
     }
 
-    // Sincronizar estado inicial del modo
+    document.getElementById("ops-sentido").value = sentidoAlerta;
     if (modoActual === "operador") {
       document.getElementById("mode-usuario").classList.remove("active");
       document.getElementById("mode-operador").classList.add("active");
