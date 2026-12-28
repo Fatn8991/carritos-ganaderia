@@ -136,6 +136,35 @@
     .opt-btn small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
     .cancel-link { display: block; text-align: center; font-size: 0.75rem; color: var(--muted); margin-top: 8px; cursor: pointer; text-decoration: underline; }
 
+    /* Modal propio de PIN */
+    .pin-modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      z-index: 9999; align-items: center; justify-content: center; padding: 16px;
+    }
+    .pin-modal-backdrop.open { display: flex; }
+    .pin-modal-card {
+      width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .pin-modal-title { font-size: 1rem; font-weight: 800; margin-bottom: 4px; }
+    .pin-modal-sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+    .pin-modal-input {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 1rem; letter-spacing: 0.2em;
+      outline: none; margin-bottom: 8px;
+    }
+    .pin-modal-input:focus { border-color: var(--primary); }
+    .pin-modal-error {
+      display: none; font-size: 0.78rem; color: #fca5a5; margin-bottom: 10px; font-weight: 600;
+    }
+    .pin-modal-error.show { display: block; }
+    .pin-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+    .pin-btn {
+      padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: none;
+    }
+    .pin-btn-cancel { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .pin-btn-ok { background: var(--primary); color: #042f2e; }
+
     footer { text-align: center; font-size: 0.74rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
   </style>
 </head>
@@ -240,6 +269,27 @@
     </button>
   </section>
 
+  <!-- Modal PIN Fiscal / Conductor -->
+  <div class="pin-modal-backdrop" id="pin-modal" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <div class="pin-modal-card">
+      <div class="pin-modal-title" id="pin-modal-title">Acceso Fiscal / Conductor</div>
+      <div class="pin-modal-sub">Ingresa el PIN para habilitar el panel operativo.</div>
+      <input
+        type="password"
+        inputmode="numeric"
+        autocomplete="off"
+        class="pin-modal-input"
+        id="pin-modal-input"
+        placeholder="••••"
+      />
+      <div class="pin-modal-error" id="pin-modal-error">PIN incorrecto. Intenta de nuevo.</div>
+      <div class="pin-modal-actions">
+        <button type="button" class="pin-btn pin-btn-cancel" id="pin-modal-cancel">Cancelar</button>
+        <button type="button" class="pin-btn pin-btn-ok" id="pin-modal-ok">Entrar</button>
+      </div>
+    </div>
+  </div>
+
   <footer>
     Las esperas caducan autom&#225;ticamente a los 25 min.<br>
     Guarda esta p&#225;gina en tu pantalla de inicio para acceso r&#225;pido.
@@ -333,19 +383,69 @@
       }).catch(() => {});
     }
 
-    function cambiarModo(nuevoModo) {
-      if (nuevoModo === "operador" && modoActual !== "operador") {
-        const pin = prompt("Ingresa el PIN de Fiscal / Conductor:");
-        if (pin !== PIN_OPERADOR) {
-          alert("PIN incorrecto.");
+    function solicitarPinOperador() {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("pin-modal");
+        const input = document.getElementById("pin-modal-input");
+        const errorEl = document.getElementById("pin-modal-error");
+        const okBtn = document.getElementById("pin-modal-ok");
+        const cancelBtn = document.getElementById("pin-modal-cancel");
+
+        if (!modal || !input || !okBtn || !cancelBtn) {
+          resolve(false);
           return;
         }
-      }
-      modoActual = nuevoModo;
-      localStorage.setItem("cg_modo", modoActual);
+
+        const cerrar = (ok) => {
+          modal.classList.remove("open");
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          input.onkeydown = null;
+          modal.onclick = null;
+          resolve(ok);
+        };
+
+        const validar = () => {
+          if (input.value.trim() === PIN_OPERADOR) {
+            cerrar(true);
+          } else if (errorEl) {
+            errorEl.classList.add("show");
+            input.value = "";
+            input.focus();
+          }
+        };
+
+        input.value = "";
+        if (errorEl) errorEl.classList.remove("show");
+        modal.classList.add("open");
+        setTimeout(() => input.focus(), 40);
+
+        okBtn.onclick = validar;
+        cancelBtn.onclick = () => cerrar(false);
+        modal.onclick = (e) => {
+          if (e.target === modal) cerrar(false);
+        };
+        input.onkeydown = (e) => {
+          if (e.key === "Enter") validar();
+          if (e.key === "Escape") cerrar(false);
+        };
+      });
+    }
+
+    function aplicarModoUI() {
       document.getElementById("mode-usuario")?.classList.toggle("active", modoActual === "usuario");
       document.getElementById("mode-operador")?.classList.toggle("active", modoActual === "operador");
       document.getElementById("ops-banner")?.classList.toggle("visible", modoActual === "operador");
+    }
+
+    async function cambiarModo(nuevoModo) {
+      if (nuevoModo === "operador" && modoActual !== "operador") {
+        const autorizado = await solicitarPinOperador();
+        if (!autorizado) return;
+      }
+      modoActual = nuevoModo;
+      localStorage.setItem("cg_modo", modoActual);
+      aplicarModoUI();
     }
 
     function guardarPreferenciaOperador() {
@@ -681,11 +781,7 @@
 
     const opsSentidoEl = document.getElementById("ops-sentido");
     if (opsSentidoEl) opsSentidoEl.value = sentidoAlerta;
-    if (modoActual === "operador") {
-      document.getElementById("mode-usuario")?.classList.remove("active");
-      document.getElementById("mode-operador")?.classList.add("active");
-      document.getElementById("ops-banner")?.classList.add("visible");
-    }
+    aplicarModoUI();
 
     db.ref("rutas/subiendo").on("value", (snap) => {
       estadoRutas.subiendo = snap.val();
