@@ -286,6 +286,52 @@
     let conteoPrevioParadas = { subiendo: 0, bajando: 0 };
     let inicializadoParadas = { subiendo: false, bajando: false };
 
+    function sonarDobleAlerta() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const tocar = (freq, inicio, duracion) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.value = 0.14;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + inicio);
+          osc.stop(ctx.currentTime + inicio + duracion);
+        };
+        tocar(784, 0, 0.16);
+        tocar(1046, 0.22, 0.24);
+        setTimeout(() => ctx.close(), 700);
+      } catch (_) {}
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("firebase-messaging-sw.js").then((reg) => {
+        const messaging = firebase.messaging();
+        messaging.onMessage((payload) => {
+          const title = payload.notification?.title || payload.data?.title || "Carritos Ganadería ↔ Turmero";
+          const body = payload.notification?.body || payload.data?.body || "Hay pasajeros esperando.";
+          const sentido = payload.data?.sentido || "ambos";
+
+          if (modoActual === "operador") {
+            mostrarAlertaOperador(sentido, title + ": " + body);
+            sonarDobleAlerta();
+            if (Notification.permission === "granted") {
+              reg.showNotification(title, {
+                body,
+                icon: "icon-192.png",
+                tag: "carritos-" + sentido,
+                renotify: true,
+                vibrate: [220, 100, 220]
+              });
+            }
+          }
+        });
+      }).catch(() => {});
+    }
+
     function cambiarModo(nuevoModo) {
       if (nuevoModo === "operador" && modoActual !== "operador") {
         const pin = prompt("Ingresa el PIN de Fiscal / Conductor:");
@@ -336,30 +382,13 @@
       document.getElementById("ops-push-btn").textContent = "Push activo";
     }
 
-    function sonarAvisoOperador() {
-      if (modoActual !== "operador") return;
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 880;
-        gain.gain.value = 0.08;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 180);
-      } catch (_) {}
-    }
-
     function mostrarAlertaOperador(ruta, texto) {
       if (modoActual !== "operador") return;
       if (sentidoAlerta !== "ambos" && sentidoAlerta !== ruta) return;
       const el = document.getElementById("ops-alert");
       el.textContent = texto;
       el.classList.add("show");
-      sonarAvisoOperador();
+      sonarDobleAlerta();
     }
 
     function obtenerEsperasActivas(ruta) {
